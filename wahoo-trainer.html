@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trainer Control</title>
+<style>
+:root{--bg:#0f1318;--card:#1a2029;--line:#2a3340;--tx:#e8edf3;--mu:#8b97a6;--ac:#2fb5ff;--ok:#3ddc84;--wa:#ffb84d;--er:#ff5d5d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:12px;max-width:900px;margin:auto}
+h1{font-size:18px;margin:4px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{background:#263241;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px 13px;font-size:15px;cursor:pointer}
+button.p{background:var(--ac);color:#04121d;border-color:var(--ac);font-weight:600}
+button.d{background:#3a1d1d;border-color:#5a2a2a}
+button:disabled{opacity:.4}
+button.on{outline:2px solid var(--ac)}
+input,select{background:#10161d;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:15px}
+input[type=number]{width:80px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.m b{display:block;font-size:30px;font-variant-numeric:tabular-nums}
+.m span{color:var(--mu);font-size:12px}
+.status{font-size:13px;color:var(--mu)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1}
+canvas{width:100%;display:block;background:#10161d;border-radius:8px}
+.seg{display:grid;grid-template-columns:1fr 62px 62px 62px 36px;gap:6px;margin-bottom:6px}
+.seg input{width:100%}
+.big{font-size:22px;font-variant-numeric:tabular-nums}
+.lbl{color:var(--mu);font-size:12px}
+.hide{display:none}
+.warn{color:var(--wa);font-size:13px}
+</style>
+</head>
+<body>
+<h1>🚴 Trainer Control <span class="status" id="conn">nicht verbunden</span></h1>
+
+<div class="card">
+  <div class="row">
+    <button class="p" id="btnConnect">Trainer verbinden</button>
+    <button id="btnHr">♥ Gurt verbinden</button>
+    <button id="btnDemo">Demo-Modus</button>
+    <button id="btnDisc" class="d hide">Trennen</button>
+  </div>
+  <div class="warn" id="support"></div>
+</div>
+
+<div class="card">
+  <div class="metrics">
+    <div class="m"><b id="mP">–</b><span>Watt</span></div>
+    <div class="m"><b id="mC">–</b><span>U/min</span></div>
+    <div class="m"><b id="mS">–</b><span>km/h</span></div>
+    <div class="m"><b id="mH">–</b><span>Puls</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <label>FTP <input type="number" id="ftp" value="200" min="50" max="600"> W</label>
+    <label>Stufe
+      <select id="level">
+        <option value="1">1 – Locker</option>
+        <option value="2">2 – Leicht</option>
+        <option value="3" selected>3 – Normal</option>
+        <option value="4">4 – Hart</option>
+        <option value="5">5 – Sehr hart</option>
+      </select></label>
+    <span class="lbl">Live:</span>
+    <button id="adjM">−5 %</button><span id="adjV" class="big">0 %</span><button id="adjP">+5 %</button>
+  </div>
+  <div class="lbl" style="margin-top:6px">Stufe skaliert Watt-Ziele (Workout) bzw. Steigungen (Strecke). Live-Regler greift sofort.</div>
+  <div class="row" style="margin-top:10px">
+    <label>Geschwindigkeit
+      <select id="spdMode"><option value="calc">berechnet</option><option value="trainer">vom Trainer</option></select></label>
+    <label>Gewicht <input type="number" id="spdMass" min="40" max="200"> kg</label>
+    <label>Position
+      <select id="spdCda"><option value="0.30">Unterlenker</option><option value="0.36">Bremsgriffe</option><option value="0.42">Aufrecht</option></select></label>
+  </div>
+  <div class="lbl" style="margin-top:6px">„berechnet": aus Watt, Gewicht (Fahrer + Rad), Position und Steigung. Gewicht und Position wirken nur auf die angezeigte Geschwindigkeit/Distanz.</div>
+</div>
+
+<div class="tabs">
+  <button data-tab="wo" class="on">Workout</button>
+  <button data-tab="route">Strecke</button>
+  <button data-tab="build">Builder</button>
+</div>
+
+<div id="tab-wo" class="card">
+  <div class="row">
+    <select id="woSel"></select>
+    <button class="p" id="woStart">Start</button>
+    <button id="woPause" disabled>Pause</button>
+    <button id="woSkip" disabled>Segment ▶▶</button>
+    <button id="woStop" class="d" disabled>Stop</button>
+  </div>
+  <canvas id="woCv" height="170" style="margin-top:10px"></canvas>
+  <div class="row" style="margin-top:8px">
+    <div><div class="lbl">Ziel</div><div class="big" id="woTarget">–</div></div>
+    <div><div class="lbl">Segment</div><div class="big" id="woSeg">–</div></div>
+    <div><div class="lbl">Zeit</div><div class="big" id="woTime">0:00</div></div>
+    <div><div class="lbl">Ø Watt</div><div class="big" id="woAvg">–</div></div>
+  </div>
+</div>
+
+<div id="tab-route" class="card hide">
+  <div class="row">
+    <select id="rtSel"></select>
+    <button class="p" id="rtStart">Start</button>
+    <button id="rtPause" disabled>Pause</button>
+    <button id="rtStop" class="d" disabled>Stop</button>
+  </div>
+  <canvas id="rtCv" height="190" style="margin-top:10px"></canvas>
+  <div class="row" style="margin-top:8px">
+    <div><div class="lbl">Steigung</div><div class="big" id="rtGrade">–</div></div>
+    <div><div class="lbl">Distanz</div><div class="big" id="rtDist">0.0 km</div></div>
+    <div><div class="lbl">Höhenmeter</div><div class="big" id="rtElev">0 m</div></div>
+    <div><div class="lbl">Zeit</div><div class="big" id="rtTime">0:00</div></div>
+  </div>
+</div>
+
+<div id="tab-build" class="card hide">
+  <div class="row">
+    <input id="bName" placeholder="Name des Workouts" style="flex:1;min-width:160px">
+    <button id="bLoad">Aus Auswahl laden</button>
+  </div>
+  <div class="lbl" style="margin:10px 0 4px">Segment · Minuten · Start % FTP · Ende % FTP</div>
+  <div id="bRows"></div>
+  <div class="row">
+    <button id="bAdd">+ Segment</button>
+    <button id="bRep">Letzte 2 × wiederholen</button>
+    <button class="p" id="bSave">Speichern</button>
+    <button class="d" id="bDel">Gespeichertes löschen</button>
+  </div>
+  <div class="lbl" id="bInfo" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button id="fit" class="p" disabled>FIT für Strava</button>
+    <button id="csv" disabled>Fahrt als CSV</button>
+    <span class="status" id="log"></span>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const LEVEL_WATT = [0.80, 0.90, 1.00, 1.08, 1.15];
+const LEVEL_GRADE = [0.40, 0.60, 0.80, 1.00, 1.20];
+const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+const log = m => { $('#log').textContent = m; console.log(m); };
+
+/* ---------- Workouts ---------- */
+const W = (n, m, a, b = a) => ({n, m, a, b});
+const rep = (k, f) => Array.from({length:k}, (_, i) => f(i+1)).flat();
+const BUILTIN = {
+  // ---- 30 min ----
+  '30 min · Einsteiger locker': [W('Warm-up',5,40,60),W('Locker',10,60),W('Etwas fester',5,75),W('Locker',5,60),W('Cool-down',5,55,40)],
+  '30 min · Regeneration': [W('Einrollen',5,40,55),W('Z1',20,55),W('Ausrollen',5,55,40)],
+  '30 min · Schwelle 3×5': [W('Warm-up',5,45,70),...rep(3,i=>[W('Schwelle '+i,5,92),W('Pause',2,55)]).flat(),W('Cool-down',4,55,40)],
+  '30 min · 30/30 Kurzintervalle': [W('Warm-up',6,45,75),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]).flat(),W('Pause',3,55),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]).flat(),W('Cool-down',5,55,40)],
+  '30 min · Pyramide': [W('Warm-up',8,45,70),W('1',1,105),W('P',1,55),W('2',2,105),W('P',2,55),W('3',3,105),W('P',3,55),W('2',2,105),W('P',2,55),W('1',1,105),W('Cool-down',5,55,40)],
+  '30 min · Ramp-Test (FTP schätzen)': [W('Warm-up',5,45,50),W('Rampe',20,50,150),W('Cool-down',5,50,35)],
+  // ---- 45 min ----
+  '45 min · Sweet Spot 2×15': [W('Warm-up',8,45,70),W('SS 1',15,90),W('Pause',4,55),W('SS 2',15,90),W('Cool-down',3,55,40)],
+  '45 min · VO2max 4×4': [W('Warm-up',10,45,75),...rep(4,i=>[W('VO2 '+i,4,115),W('Pause',3,50)]).flat(),W('Cool-down',7,55,40)],
+  '45 min · VO2max 5×3': [W('Warm-up',10,45,75),...rep(5,i=>[W('VO2 '+i,3,118),W('Pause',3,50)]).flat(),W('Cool-down',5,55,40)],
+  '45 min · Over-Under': [W('Warm-up',8,45,70),...rep(2,i=>[W('Under',4,88),W('Over',2,104),W('Under',4,88),W('Over',2,104),W('Pause',i===1?5:0.0001,55)]).flat().filter(x=>x.m>0.01),W('Cool-down',8,55,40)],
+  '45 min · Pyramide lang': [W('Warm-up',8,45,70),...[2,3,4,3,2].flatMap((m,i,arr)=>i<arr.length-1?[W('Hart '+m,m,100),W('Pause',4,55)]:[W('Hart '+m,m,100)]),W('Cool-down',7,55,40)].flat(),
+  // ---- 60 min ----
+  '60 min · Grundlage Z2': [W('Warm-up',8,45,65),W('Z2',44,65,70),W('Cool-down',8,60,40)],
+  '60 min · Sweet Spot 3×10': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,10,90),W('Pause',5,55)]).flat(),W('Cool-down',5,55,40)],
+  '60 min · Tempo 2×20': [W('Warm-up',10,45,70),W('Tempo 1',20,80),W('Pause',5,55),W('Tempo 2',20,80),W('Cool-down',5,55,40)],
+  '60 min · Schwelle 4×8': [W('Warm-up',10,45,75),...rep(4,i=>[W('Schwelle '+i,8,98),W('Pause',3,55)]).flat(),W('Cool-down',6,55,40)],
+  '60 min · Intervall-Mix': [W('Warm-up',10,45,75),...rep(4,i=>[W('Hart '+i,3,110),W('Pause',3,55)]).flat(),W('Steady',10,65),...rep(5,i=>[W('Sprint',1,130),W('Pause',1,50)]).flat(),W('Cool-down',6,55,40)],
+  // ---- 75 min ----
+  '75 min · Ausdauer Z2 locker': [W('Warm-up',10,45,65),W('Z2',55,65),W('Cool-down',10,60,40)],
+  '75 min · Grundlage + Tempo-Blöcke': [W('Warm-up',10,45,65),W('Z2',25,68),...rep(3,i=>[W('Tempo '+i,6,85),W('Locker',4,60)]).flat(),W('Cool-down',10,60,40)],
+  '75 min · Sweet Spot 3×15': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,15,90),W('Pause',5,55)]).flat(),W('Cool-down',5,55,40)],
+  '75 min · VO2 6×3 + Schwelle': [W('Warm-up',12,45,75),...rep(6,i=>[W('VO2 '+i,3,115),W('Pause',3,50)]).flat(),W('Pause',5,55),W('Schwelle',12,95),W('Cool-down',10,55,40)],
+  // ---- 90 min ----
+  '90 min · Grundlage Z2 lang': [W('Warm-up',10,45,65),W('Z2',70,65,68),W('Cool-down',10,60,40)],
+  '90 min · Sweet Spot 3×20': [W('Warm-up',12,45,70),W('SS 1',20,90),W('Pause',5,55),W('SS 2',20,90),W('Pause',5,55),W('SS 3',20,90),W('Cool-down',8,55,40)],
+  '90 min · Tempo & Schwelle': [W('Warm-up',12,45,75),W('Tempo',35,80),W('Pause',5,55),...rep(4,i=>[W('Schwelle '+i,5,100),W('Pause',3,55)]).flat(),W('Cool-down',6,55,40)],
+  '90 min · Intervall-Mix lang': [W('Warm-up',12,45,75),...rep(4,i=>[W('VO2 '+i,4,112),W('Pause',4,50)]).flat(),W('Steady',8,65),...[2,3,4,3,2].flatMap((m,i)=>[W('Hart '+m,m,100),...(i<4?[W('Pause',3,55)]:[])]),W('Locker',6,65),W('Cool-down',6,55,40)]
+};
+let custom = JSON.parse(localStorage.getItem('customWorkouts') || '{}');
+const allWorkouts = () => ({...BUILTIN, ...custom});
+function fillWoSel(sel){
+  const s = $('#woSel'); s.innerHTML = ''; const groups = {};
+  const grp = (k) => custom[k] ? 'Eigene Workouts' : (k.split(' min')[0] + ' Minuten');
+  for (const k of Object.keys(allWorkouts())){
+    const g = grp(k); if (!groups[g]){ groups[g] = document.createElement('optgroup'); groups[g].label = g; s.appendChild(groups[g]); }
+    const o = document.createElement('option'); o.textContent = k.replace(/^\d+ min · /, ''); o.value = k; groups[g].appendChild(o);
+  }
+  if (sel) s.value = sel;
+}
+fillWoSel();
+
+/* ---------- Strecken (Länge m, Steigung %) ---------- */
+const ROUTES = {
+  'Flachland-Runde (10 km)': [[2000,0],[1000,1],[1000,-1],[2000,0.5],[1500,2],[1500,-2],[1000,0]],
+  'Hügelland (15 km)': [[1500,0],[1500,4],[1000,-3],[2000,6],[1500,-4],[1500,3],[2000,8],[2000,-6],[2000,0]],
+  'Bergankunft (12 km)': [[1500,1],[2500,5],[1000,2],[3000,7],[1000,4],[2000,9],[1000,10]]
+};
+function buildProfile(segs){
+  const step = 50, pts = [{d:0, e:0, g:segs[0][1]}]; let d = 0, e = 0;
+  for (const [len,g] of segs){ for (let x = 0; x < len; x += step){ e += step*g/100; d += step; pts.push({d, e, g}); } }
+  return pts;
+}
+for (const k of Object.keys(ROUTES)){ const o = document.createElement('option'); o.textContent = k; $('#rtSel').appendChild(o); }
+
+/* ---------- Trainer-Schicht ---------- */
+const spd = {
+  mode: localStorage.getItem('spdMode') || 'calc', mass: +localStorage.getItem('spdMass') || 85, cda: +localStorage.getItem('spdCda') || 0.36,
+  crr: 0.004, grade: 0, v: 0, t: 0
+};
+function solveSpeed(P, grade, m, cda, crr){ // Leistung (W) -> Geschwindigkeit (m/s)
+  const rho = 1.2, g = 9.81, eff = 0.975, th = Math.atan(grade/100);
+  const Fr = m*g*(crr*Math.cos(th) + Math.sin(th)), pw = P*eff;
+  const f = v => 0.5*rho*cda*v*v*v + Fr*v - pw;
+  let lo = 0, hi = 40;
+  for (let i = 0; i < 50; i++){ const mid = (lo + hi)/2; if (f(mid) > 0) hi = mid; else lo = mid; }
+  return (lo + hi)/2;
+}
+function virtSpeed(P){ // mit Trägheit (Zeitkonstante ~4 s)
+  const now = Date.now(), dt = spd.t ? Math.min(2, (now - spd.t)/1000) : 2; spd.t = now;
+  spd.v += (solveSpeed(P, spd.grade, spd.mass, spd.cda, spd.crr) - spd.v) * (1 - Math.exp(-dt/4));
+  return +(spd.v*3.6).toFixed(1);
+}
+class DataHub { constructor(){ this.d = {power:null,cadence:null,speed:null,hr:null}; this.cb = []; }
+  push(p){ if (spd.mode === 'calc' && p.power != null) p.speed = virtSpeed(Math.max(0, p.power)); Object.assign(this.d, p); this.cb.forEach(f => f(this.d)); } }
+const hub = new DataHub();
+
+function parseBikeData(dv){ // FTMS Indoor Bike Data (0x2AD2)
+  const f = dv.getUint16(0, true); let o = 2; const r = {};
+  if (!(f & 0x0001)){ r.speed = dv.getUint16(o, true) / 100; o += 2; }
+  if (f & 0x0002) o += 2;
+  if (f & 0x0004){ r.cadence = dv.getUint16(o, true) / 2; o += 2; }
+  if (f & 0x0008) o += 2;
+  if (f & 0x0010) o += 3;
+  if (f & 0x0020) o += 2;
+  if (f & 0x0040){ r.power = dv.getInt16(o, true); o += 2; }
+  if (f & 0x0080) o += 2;
+  if (f & 0x0100) o += 5;
+  if (f & 0x0200){ r.hr = dv.getUint8(o); o += 1; }
+  return r;
+}
+const s16 = v => { const x = Math.round(v); return [x & 0xff, (x >> 8) & 0xff]; };
+
+class FtmsTrainer {
+  async connect(){
+    this.dev = await navigator.bluetooth.requestDevice({
+      filters: [{services:[0x1826]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],
+      optionalServices: [0x1826, 0x1818, 0x180D]
+    });
+    this.dev.addEventListener('gattserverdisconnected', () => this.onDisc && this.onDisc());
+    const srv = await this.dev.gatt.connect();
+    const svc = await srv.getPrimaryService(0x1826);
+    this.q = Promise.resolve();
+    const bike = await svc.getCharacteristic(0x2AD2);
+    bike.addEventListener('characteristicvaluechanged', e => { const r = parseBikeData(e.target.value); if (hrStrap) delete r.hr; hub.push(r); });
+    await bike.startNotifications();
+    this.cp = await svc.getCharacteristic(0x2AD9);
+    this.cp.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value; if (v.getUint8(0) === 0x80 && v.getUint8(2) !== 0x01) log('Trainer lehnt Befehl 0x' + v.getUint8(1).toString(16) + ' ab (Code ' + v.getUint8(2) + ')');
+    });
+    try { await this.cp.startNotifications(); } catch(e){}
+    await this.write([0x00]);   // Request Control
+    await this.write([0x07]);   // Start/Resume
+    this.name = this.dev.name || 'Trainer';
+  }
+  write(bytes){
+    const u = new Uint8Array(bytes);
+    this.q = this.q.then(() => (this.cp.writeValueWithResponse ? this.cp.writeValueWithResponse(u) : this.cp.writeValue(u))).catch(e => log('BLE-Fehler: ' + e.message));
+    return this.q;
+  }
+  setTargetPower(w){ return this.write([0x05, ...s16(w)]); }
+  setSimulation(gradePct, wind = 0, crr = 0.004, cw = 0.51){
+    return this.write([0x11, ...s16(wind*1000), ...s16(gradePct*100), Math.round(crr*10000), Math.round(cw*100)]);
+  }
+  stop(){ return this.write([0x08, 0x01]); }
+  start(){ return this.write([0x07]); }
+  disconnect(){ try { this.dev.gatt.disconnect(); } catch(e){} }
+}
+
+class SimTrainer { // Demo ohne Hardware
+  async connect(){
+    this.name = 'Demo-Trainer'; this.mode = 'sim'; this.target = 150; this.grade = 0; this.rider = 170; this.v = 0;
+    this.t = setInterval(() => {
+      const noise = () => (Math.random() - .5) * 8;
+      let p = this.mode === 'erg' ? this.target + noise() : Math.max(60, this.rider - this.grade*6 + noise()*2);
+      const cad = 88 + noise();
+      const vTarget = Math.max(6, 28 + (p-150)/10 - this.grade*2.2);
+      this.v += (vTarget - this.v) * 0.2;
+      hub.push({power:Math.round(p), cadence:Math.round(cad), speed:+this.v.toFixed(1), hr:Math.round(95 + p/4)});
+    }, 500);
+  }
+  setTargetPower(w){ this.mode = 'erg'; this.target = w; }
+  setSimulation(g){ this.mode = 'sim'; this.grade = g; }
+  stop(){} start(){}
+  disconnect(){ clearInterval(this.t); this.onDisc && this.onDisc(); }
+}
+
+let trainer = null;
+function setConnected(on){
+  $('#conn').textContent = on ? '● ' + trainer.name : 'nicht verbunden';
+  $('#conn').style.color = on ? 'var(--ok)' : '';
+  $('#btnDisc').classList.toggle('hide', !on);
+  $('#btnConnect').classList.toggle('hide', on); $('#btnDemo').classList.toggle('hide', on);
+}
+async function doConnect(t){
+  try { trainer = t; trainer.onDisc = () => { setConnected(false); stopAll(); log('Verbindung getrennt'); }; await t.connect(); setConnected(true); log('Verbunden'); }
+  catch(e){ log('Verbinden fehlgeschlagen: ' + e.message); trainer = null; }
+}
+$('#btnConnect').onclick = () => navigator.bluetooth ? doConnect(new FtmsTrainer()) : log('Web Bluetooth nicht verfügbar');
+$('#btnDemo').onclick = () => doConnect(new SimTrainer());
+$('#btnDisc').onclick = () => { trainer && trainer.disconnect(); };
+let hrDev = null, hrStrap = false, hrTries = 0;
+function hrState(on, txt){ hrStrap = on; $('#btnHr').textContent = txt; $('#btnHr').classList.toggle('on', on); if (!on) hub.push({hr:null}); }
+async function hrAttach(){
+  const srv = await hrDev.gatt.connect(); const svc = await srv.getPrimaryService(0x180D);
+  const ch = await svc.getCharacteristic(0x2A37);
+  ch.addEventListener('characteristicvaluechanged', e => {
+    const v = e.target.value; const bpm = (v.getUint8(0) & 1) ? v.getUint16(1, true) : v.getUint8(1);
+    hub.push({hr: bpm > 0 ? bpm : null});
+  });
+  await ch.startNotifications(); hrTries = 0; hrState(true, '♥ ' + (hrDev.name || 'Gurt') + ' ●'); log('Herzfrequenz verbunden: ' + (hrDev.name || ''));
+}
+async function hrReconnect(){
+  if (!hrDev || hrStrap || hrTries >= 8) return;
+  hrTries++; hrState(false, '♥ verbinde neu …');
+  try { await hrAttach(); } catch(e){ setTimeout(hrReconnect, 3000); if (hrTries >= 8) hrState(false, '♥ Gurt verbinden'); }
+}
+$('#btnHr').onclick = async () => {
+  if (!navigator.bluetooth) return log('Web Bluetooth nicht verfügbar');
+  try {
+    if (hrDev && hrStrap){ hrDev.gatt.disconnect(); hrDev = null; return; }
+    if (!hrDev){
+      hrDev = await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]},{namePrefix:'TICKR'}], optionalServices:[0x180D]});
+      hrDev.addEventListener('gattserverdisconnected', () => { if (hrDev){ hrState(false, '♥ Verbindung weg …'); hrTries = 0; setTimeout(hrReconnect, 2000); } });
+    }
+    hrTries = 0; await hrAttach();
+  } catch(e){ log('HR-Fehler: ' + e.message); hrDev = hrStrap ? hrDev : null; }
+};
+if (!navigator.bluetooth) $('#support').textContent = 'Dieser Browser unterstützt kein Web Bluetooth. Nutze Chrome/Edge (Desktop oder Android). iOS/Safari geht nicht. Der Demo-Modus funktioniert trotzdem.';
+
+/* ---------- Anzeige + Aufzeichnung ---------- */
+const rec = []; let recording = false, recStart = Date.now();
+hub.cb.push(d => {
+  $('#mP').textContent = d.power ?? '–'; $('#mC').textContent = d.cadence ?? '–';
+  $('#mS').textContent = d.speed != null ? d.speed.toFixed(1) : '–'; $('#mH').textContent = d.hr ?? '–';
+});
+
+/* ---------- Schwierigkeit ---------- */
+const st = {ftp:200, level:3, adj:0};
+$('#ftp').onchange = e => { st.ftp = +e.target.value || 200; drawWorkout(); };
+$('#level').onchange = e => { st.level = +e.target.value; drawWorkout(); };
+const setAdj = v => { st.adj = Math.max(-50, Math.min(50, v)); $('#adjV').textContent = (st.adj>0?'+':'') + st.adj + ' %'; };
+$('#adjM').onclick = () => setAdj(st.adj - 5); $('#adjP').onclick = () => setAdj(st.adj + 5);
+$('#spdMode').value = spd.mode; $('#spdMass').value = spd.mass; $('#spdCda').value = String(spd.cda);
+$('#spdMode').onchange = e => { spd.mode = e.target.value; localStorage.setItem('spdMode', spd.mode); };
+$('#spdMass').onchange = e => { spd.mass = Math.min(200, Math.max(40, +e.target.value || 85)); e.target.value = spd.mass; localStorage.setItem('spdMass', spd.mass); };
+$('#spdCda').onchange = e => { spd.cda = +e.target.value; localStorage.setItem('spdCda', spd.cda); };
+const wFactor = () => LEVEL_WATT[st.level-1] * (1 + st.adj/100);
+const gFactor = () => LEVEL_GRADE[st.level-1] * (1 + st.adj/100);
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  for (const t of ['wo','route','build']) $('#tab-'+t).classList.toggle('hide', t !== b.dataset.tab);
+  if (b.dataset.tab === 'wo') drawWorkout(); if (b.dataset.tab === 'route') drawRoute();
+});
+
+/* ---------- Workout-Runner ---------- */
+const wo = {run:false, paused:false, segs:[], total:0, t:0, last:0, sent:-1, sentAt:0, powers:[]};
+function flatten(list){ return list.map(s => ({...s, sec: s.m*60})); }
+function targetAt(t){
+  let acc = 0;
+  for (let i = 0; i < wo.segs.length; i++){
+    const s = wo.segs[i];
+    if (t < acc + s.sec){ const f = (t - acc)/s.sec; return {i, s, pct: s.a + (s.b - s.a)*f, left: acc + s.sec - t, start: acc}; }
+    acc += s.sec;
+  }
+  return null;
+}
+let woHover = -1, woHoverTimer = null, woLay = [];
+function drawWorkout(){
+  const cv = $('#woCv'), dpr = devicePixelRatio || 1;
+  const w = cv.width = Math.max(1, cv.clientWidth) * dpr, h = cv.height = 170 * dpr;
+  const c = cv.getContext('2d'); c.clearRect(0, 0, w, h);
+  const segs = wo.segs.length ? wo.segs : flatten(allWorkouts()[$('#woSel').value] || []);
+  const tot = segs.reduce((a, s) => a + s.sec, 0) || 1, f = wFactor();
+  const watts = p => Math.round(st.ftp * p/100 * f);
+  const peak = Math.max(st.ftp * 1.1, ...segs.map(s => Math.max(s.a, s.b) * st.ftp/100 * f)) * 1.12;
+  const step = peak > 450 ? 100 : peak > 220 ? 50 : 25, axisMax = Math.ceil(peak/step) * step;
+  const ML = 42*dpr, MT = 20*dpr, MB = 4*dpr, pw = w - ML, ph = h - MT - MB;
+  const Y = v => MT + ph - v/axisMax*ph;
+  woLay = []; let acc = 0;
+  segs.forEach(s => {
+    const x0 = ML + acc/tot*pw, x1 = ML + (acc + s.sec)/tot*pw, ya = Y(watts(s.a)), yb = Y(watts(s.b)), base = Y(0), k = s.b*f;
+    woLay.push({x0, x1, s, start: acc});
+    c.fillStyle = k > 105 ? '#ff5d5d' : k > 85 ? '#ffb84d' : k > 60 ? '#3ddc84' : '#2fb5ff';
+    c.beginPath(); c.moveTo(x0, base); c.lineTo(x0, ya); c.lineTo(x1, yb); c.lineTo(x1, base); c.fill();
+    acc += s.sec;
+  });
+  // Raster + Watt-Achse
+  c.font = (10*dpr) + 'px sans-serif'; c.textBaseline = 'middle'; c.lineWidth = 1;
+  for (let v = 0; v <= axisMax; v += step){
+    const y = Y(v); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.beginPath(); c.moveTo(ML, y); c.lineTo(w, y); c.stroke();
+    c.fillStyle = '#8b97a6'; c.textAlign = 'right'; c.fillText(v + ' W', ML - 5*dpr, Math.min(h - 6*dpr, Math.max(MT + 2*dpr, y)));
+  }
+  if (st.ftp < axisMax){
+    c.setLineDash([5*dpr, 4*dpr]); c.strokeStyle = '#2fb5ff'; c.beginPath(); c.moveTo(ML, Y(st.ftp)); c.lineTo(w, Y(st.ftp)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#2fb5ff'; c.textAlign = 'right'; c.fillText('FTP ' + st.ftp, w - 3*dpr, Y(st.ftp) - 7*dpr);
+  }
+  // Watt-Beschriftung auf breiten Blöcken
+  c.textAlign = 'center'; c.font = 'bold ' + (10*dpr) + 'px sans-serif';
+  woLay.forEach(l => {
+    if (l.x1 - l.x0 < 30*dpr) return;
+    const s = l.s, wa = watts(s.a), wb = watts(s.b), txt = wa === wb ? String(wa) : wa + '→' + wb;
+    if (ctxW(c, txt) > l.x1 - l.x0 - 2*dpr) return;
+    const y = Math.max(MT + 8*dpr, Math.min(Y(wa), Y(wb)) - 7*dpr);
+    c.fillStyle = '#e8edf3'; c.fillText(txt, (l.x0 + l.x1)/2, y);
+  });
+  // Hover-/Tap-Markierung + Tooltip
+  const hl = woLay[woHover];
+  if (hl){
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(hl.x0, MT, hl.x1 - hl.x0, ph);
+    const s = hl.s, wa = watts(s.a), wb = watts(s.b);
+    const lines = [s.n, fmtT(hl.start) + '–' + fmtT(hl.start + s.sec) + ' (' + fmtT(s.sec) + ')', wa === wb ? wa + ' W · ' + s.a + ' % FTP' : wa + ' → ' + wb + ' W · ' + s.a + '→' + s.b + ' %'];
+    c.font = (12*dpr) + 'px sans-serif'; const bw = Math.max(...lines.map(t => ctxW(c, t))) + 16*dpr, bh = 52*dpr;
+    const bx = Math.max(ML, Math.min(w - bw - 2*dpr, (hl.x0 + hl.x1)/2 - bw/2)), by = MT + 4*dpr;
+    c.fillStyle = '#0b0f14'; c.strokeStyle = '#2fb5ff'; c.lineWidth = 1.5*dpr; c.beginPath(); c.rect(bx, by, bw, bh); c.fill(); c.stroke();
+    c.textAlign = 'left'; lines.forEach((t, i) => { c.fillStyle = i === 2 ? '#ffb84d' : (i ? '#8b97a6' : '#e8edf3'); c.fillText(t, bx + 8*dpr, by + (12 + i*16)*dpr); });
+  }
+  if (wo.run){ c.fillStyle = '#fff'; c.fillRect(ML + wo.t/tot*pw - 1.5*dpr, MT, 3*dpr, ph); }
+  c.font = (11*dpr) + 'px sans-serif'; c.fillStyle = '#8b97a6'; c.textAlign = 'left'; c.fillText('Gesamt ' + fmtT(tot) + ' · Faktor ' + Math.round(f*100) + ' % · Block antippen für Details', ML + 4*dpr, 9*dpr);
+}
+function ctxW(c, t){ return c.measureText(t).width; }
+function woPick(e){ const cv = $('#woCv'), r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * (cv.width / r.width); return woLay.findIndex(l => px >= l.x0 && px < l.x1); }
+$('#woCv').addEventListener('pointermove', e => { if (e.pointerType === 'mouse'){ woHover = woPick(e); drawWorkout(); } });
+$('#woCv').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'){ woHover = -1; drawWorkout(); } });
+$('#woCv').addEventListener('pointerdown', e => {
+  const i = woPick(e), touch = e.pointerType !== 'mouse';
+  woHover = (touch && i === woHover) ? -1 : i; drawWorkout(); clearTimeout(woHoverTimer);
+  if (touch) woHoverTimer = setTimeout(() => { woHover = -1; drawWorkout(); }, 5000);
+});
+$('#woSel').onchange = () => { woHover = -1; if (!wo.run) drawWorkout(); };
+function woUi(run){ $('#woStart').disabled = run; $('#woPause').disabled = !run; $('#woSkip').disabled = !run; $('#woStop').disabled = !run; $('#woSel').disabled = run; $('#rtStart').disabled = run || rt.run; }
+$('#woStart').onclick = async () => {
+  if (!trainer) return log('Erst Trainer verbinden (oder Demo-Modus)');
+  if (rt.run) return;
+  wo.segs = flatten(allWorkouts()[$('#woSel').value]); wo.total = wo.segs.reduce((a,s)=>a+s.sec,0);
+  wo.t = 0; wo.last = Date.now(); wo.run = true; wo.paused = false; wo.sent = -1; wo.powers = []; rec.length = 0; recStart = Date.now(); recording = true; $('#csv').disabled = false; $('#fit').disabled = false;
+  await trainer.start(); woUi(true); $('#woPause').textContent = 'Pause';
+};
+$('#woPause').onclick = () => { wo.paused = !wo.paused; wo.last = Date.now(); $('#woPause').textContent = wo.paused ? 'Weiter' : 'Pause'; };
+$('#woSkip').onclick = () => { const x = targetAt(wo.t); if (x) wo.t = x.start + x.s.sec; };
+$('#woStop').onclick = () => endWorkout(false);
+function endWorkout(done){
+  wo.run = false; wo.segs = []; woUi(false); recording = false;
+  if (trainer) trainer.setTargetPower(0);
+  log(done ? 'Workout geschafft! 🎉' : 'Workout beendet'); drawWorkout();
+}
+
+/* ---------- Strecken-Runner ---------- */
+const rt = {run:false, paused:false, prof:[], dist:0, t:0, last:0, elev:0, sentG:null, sentAt:0};
+function drawRoute(){
+  const cv = $('#rtCv'); const w = cv.width = cv.clientWidth * devicePixelRatio, h = cv.height = 190 * devicePixelRatio;
+  const c = cv.getContext('2d'); const dpr = devicePixelRatio;
+  const prof = rt.prof.length ? rt.prof : buildProfile(ROUTES[$('#rtSel').value]);
+  const maxE = Math.max(...prof.map(p=>p.e)) + 20, minE = Math.min(...prof.map(p=>p.e)) - 10, totD = prof[prof.length-1].d;
+  const X = d => d/totD*w, Y = e => h - 14*dpr - (e - minE)/(maxE - minE)*(h - 40*dpr);
+  const sky = c.createLinearGradient(0,0,0,h); sky.addColorStop(0,'#1d3b5c'); sky.addColorStop(1,'#10161d'); c.fillStyle = sky; c.fillRect(0,0,w,h);
+  c.beginPath(); c.moveTo(0,h); prof.forEach(p => c.lineTo(X(p.d), Y(p.e))); c.lineTo(w,h); c.closePath();
+  c.fillStyle = '#2c5d3a'; c.fill();
+  c.lineWidth = 2*dpr; c.strokeStyle = '#3ddc84'; c.beginPath(); prof.forEach((p,i) => i ? c.lineTo(X(p.d), Y(p.e)) : c.moveTo(X(p.d), Y(p.e))); c.stroke();
+  const idx = Math.min(prof.length-1, Math.floor(rt.dist/50)); const p = prof[idx];
+  c.fillStyle = '#ffb84d'; c.beginPath(); c.arc(X(rt.dist), Y(p.e), 7*dpr, 0, 7); c.fill();
+  c.fillStyle = '#e8edf3'; c.font = (11*dpr) + 'px sans-serif'; c.fillText((totD/1000).toFixed(1) + ' km · ' + Math.round(maxE - minE) + ' m Höhenunterschied', 6, 14*dpr);
+}
+$('#rtSel').onchange = () => { if (!rt.run) drawRoute(); };
+function rtUi(run){ $('#rtStart').disabled = run; $('#rtPause').disabled = !run; $('#rtStop').disabled = !run; $('#rtSel').disabled = run; $('#woStart').disabled = run || wo.run; }
+$('#rtStart').onclick = async () => {
+  if (!trainer) return log('Erst Trainer verbinden (oder Demo-Modus)');
+  if (wo.run) return;
+  rt.prof = buildProfile(ROUTES[$('#rtSel').value]); rt.dist = 0; rt.t = 0; rt.last = Date.now(); rt.run = true; rt.paused = false; rt.sentG = null;
+  rec.length = 0; recStart = Date.now(); recording = true; $('#csv').disabled = false; $('#fit').disabled = false;
+  await trainer.start(); rtUi(true); $('#rtPause').textContent = 'Pause';
+};
+$('#rtPause').onclick = () => { rt.paused = !rt.paused; rt.last = Date.now(); $('#rtPause').textContent = rt.paused ? 'Weiter' : 'Pause'; };
+$('#rtStop').onclick = () => endRoute(false);
+function endRoute(done){ spd.grade = 0; rt.run = false; rtUi(false); recording = false; if (trainer) trainer.setSimulation(0); log(done ? 'Ziel erreicht! 🏁' : 'Fahrt beendet'); rt.prof = []; drawRoute(); }
+
+/* ---------- Haupt-Tick ---------- */
+let sec = 0;
+setInterval(() => {
+  const now = Date.now(); const d = hub.d;
+  if (wo.run && !wo.paused){
+    wo.t += (now - wo.last)/1000; wo.last = now;
+    const x = targetAt(wo.t);
+    if (!x){ endWorkout(true); return; }
+    const target = Math.round(st.ftp * x.pct/100 * wFactor());
+    $('#woTarget').textContent = target + ' W'; $('#woSeg').textContent = x.s.n + ' (' + fmtT(x.left) + ')'; $('#woTime').textContent = fmtT(wo.t) + ' / ' + fmtT(wo.total);
+    if (Math.abs(target - wo.sent) >= 1 && now - wo.sentAt >= 1000){ trainer.setTargetPower(target); wo.sent = target; wo.sentAt = now; }
+    if (d.power != null) wo.powers.push(d.power);
+    if (wo.powers.length) $('#woAvg').textContent = Math.round(wo.powers.reduce((a,b)=>a+b,0)/wo.powers.length) + ' W';
+    drawWorkout();
+  } else if (wo.run) wo.last = now;
+
+  if (rt.run && !rt.paused){
+    const dt = (now - rt.last)/1000; rt.last = now; rt.t += dt;
+    const v = (d.speed ?? 0)/3.6; rt.dist += v*dt;
+    const totD = rt.prof[rt.prof.length-1].d;
+    if (rt.dist >= totD){ endRoute(true); return; }
+    const p = rt.prof[Math.floor(rt.dist/50)]; const g = +(p.g * gFactor()).toFixed(1);
+    $('#rtGrade').textContent = g.toFixed(1) + ' %'; $('#rtDist').textContent = (rt.dist/1000).toFixed(2) + ' km'; $('#rtElev').textContent = Math.round(p.e) + ' m'; $('#rtTime').textContent = fmtT(rt.t);
+    spd.grade = g;
+    if (g !== rt.sentG && now - rt.sentAt >= 1000){ trainer.setSimulation(g, 0, spd.crr, +(0.6*spd.cda).toFixed(2)); rt.sentG = g; rt.sentAt = now; }
+    drawRoute();
+  } else if (rt.run) rt.last = now;
+
+  if (recording && (wo.run && !wo.paused || rt.run && !rt.paused)){
+    if (++sec % 4 === 0) rec.push([rec.length, d.power ?? '', d.cadence ?? '', d.speed ?? '', d.hr ?? '', wo.run ? ($('#woTarget').textContent) : $('#rtGrade').textContent]);
+  }
+}, 250);
+
+function stopAll(){ wo.run = false; rt.run = false; woUi(false); rtUi(false); recording = false; }
+$('#csv').onclick = () => {
+  const t = 'sekunde,watt,kadenz,kmh,puls,ziel_oder_steigung\n' + rec.map(r => r.join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], {type:'text/csv'})); a.download = 'fahrt-' + new Date().toISOString().slice(0,16) + '.csv'; a.click();
+};
+
+/* ---------- FIT-Export (Strava) ---------- */
+function crc16(bytes, crc = 0){
+  const t = [0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
+  for (const b of bytes){
+    let tmp = t[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ t[b & 0xF];
+    tmp = t[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ t[(b >> 4) & 0xF];
+  }
+  return crc;
+}
+function buildFit(rows, startMs){
+  const out = [];
+  const w8 = v => out.push(v & 255);
+  const w16 = v => out.push(v & 255, (v >> 8) & 255);
+  const w32 = v => out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255);
+  const def = (local, gmn, fields) => { out.push(0x40 | local, 0, 0); w16(gmn); w8(fields.length); fields.forEach(f => out.push(f[0], f[1], f[2])); };
+  const U8 = 0x02, U16 = 0x84, U32 = 0x86, ENUM = 0x00, U32Z = 0x8C;
+  const ts = ms => Math.floor(ms/1000) - 631065600;
+  const t0 = ts(startMs), n = rows.length, t1 = t0 + n;
+  const num = v => (v === '' || v == null || isNaN(v)) ? null : +v;
+
+  // Statistik + Distanz
+  let dist = 0, pSum = 0, pN = 0, pMax = 0, cSum = 0, cN = 0, hSum = 0, hN = 0; const dists = [];
+  rows.forEach(r => {
+    const p = num(r[1]), c = num(r[2]), s = num(r[3]), h = num(r[4]);
+    if (s != null) dist += s/3.6; dists.push(dist);
+    if (p != null){ pSum += p; pN++; pMax = Math.max(pMax, p); }
+    if (c != null){ cSum += c; cN++; }
+    if (h != null){ hSum += h; hN++; }
+  });
+  const avgP = pN ? Math.round(pSum/pN) : 0xFFFF, avgC = cN ? Math.round(cSum/cN) : 0xFF, avgH = hN ? Math.round(hSum/hN) : 0xFF;
+  const dur = n*1000, distCm = Math.round(dist*100);
+
+  // file_id
+  def(0, 0, [[0,1,ENUM],[1,2,U16],[2,2,U16],[3,4,U32Z],[4,4,U32]]);
+  w8(0); w8(4); w16(255); w16(0); w32(0x1234567); w32(t0);
+  // event start
+  def(1, 21, [[253,4,U32],[0,1,ENUM],[1,1,ENUM]]);
+  w8(1); w32(t0); w8(0); w8(0);
+  // records
+  def(2, 20, [[253,4,U32],[5,4,U32],[6,2,U16],[7,2,U16],[3,1,U8],[4,1,U8]]);
+  rows.forEach((r, i) => {
+    const p = num(r[1]), c = num(r[2]), s = num(r[3]), h = num(r[4]);
+    w8(2); w32(t0 + i); w32(Math.round(dists[i]*100));
+    w16(s != null ? Math.round(s/3.6*1000) : 0xFFFF);
+    w16(p != null ? Math.max(0, p) : 0xFFFF);
+    w8(h != null ? h : 0xFF); w8(c != null ? Math.round(c) : 0xFF);
+  });
+  // event stop
+  w8(1); w32(t1); w8(0); w8(4);
+  // lap
+  def(3, 19, [[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[254,2,U16],[0,1,ENUM],[1,1,ENUM]]);
+  w8(3); w32(t1); w32(t0); w32(dur); w32(dur); w32(distCm); w16(0); w8(9); w8(1);
+  // session (Radfahren, Indoor)
+  def(4, 18, [[253,4,U32],[2,4,U32],[7,4,U32],[8,4,U32],[9,4,U32],[254,2,U16],[5,1,ENUM],[6,1,ENUM],[20,2,U16],[21,2,U16],[18,1,U8],[16,1,U8],[25,2,U16],[26,2,U16],[0,1,ENUM],[1,1,ENUM]]);
+  w8(4); w32(t1); w32(t0); w32(dur); w32(dur); w32(distCm); w16(0); w8(2); w8(6);
+  w16(avgP); w16(pN ? pMax : 0xFFFF); w8(avgC); w8(avgH); w16(0); w16(1); w8(8); w8(1);
+  // activity
+  def(5, 34, [[253,4,U32],[0,4,U32],[1,2,U16],[2,1,ENUM],[3,1,ENUM],[4,1,ENUM]]);
+  w8(5); w32(t1); w32(dur); w16(1); w8(0); w8(26); w8(1);
+
+  const head = [14, 0x20, 2132 & 255, 2132 >> 8, out.length & 255, (out.length >> 8) & 255, (out.length >>> 16) & 255, (out.length >>> 24) & 255, 0x2E, 0x46, 0x49, 0x54];
+  const hc = crc16(head); const header = [...head, hc & 255, hc >> 8];
+  const body = [...header, ...out]; const fc = crc16(body);
+  return new Uint8Array([...body, fc & 255, fc >> 8]);
+}
+$('#fit').onclick = async () => {
+  if (rec.length < 10) return log('Zu wenig Daten für eine FIT-Datei (mind. 10 s)');
+  const bytes = buildFit(rec, recStart);
+  const name = 'fahrt-' + new Date(recStart).toISOString().slice(0,16).replace(':','-') + '.fit';
+  try {
+    if (window.showSaveFilePicker){ // Desktop: Speichern-Dialog
+      const h = await window.showSaveFilePicker({suggestedName: name, types: [{description: 'FIT-Aktivität', accept: {'application/octet-stream': ['.fit']}}]});
+      const wr = await h.createWritable(); await wr.write(bytes); await wr.close();
+      return log('FIT gespeichert: ' + h.name);
+    }
+    const file = new File([bytes], name, {type: 'application/octet-stream'});
+    if (navigator.canShare && navigator.canShare({files: [file]})){ // Handy: Teilen-Menü (Dateien, Drive, Strava …)
+      await navigator.share({files: [file], title: 'Fahrt (FIT)'});
+      return log('FIT geteilt/gespeichert');
+    }
+  } catch(e){
+    if (e.name === 'AbortError') return log('Abgebrochen');
+    log('Speichern-Dialog nicht möglich (' + e.message + ') – lade herunter');
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], {type:'application/octet-stream'})); a.download = name; a.click();
+  log('FIT-Datei heruntergeladen – bei Strava unter „Aktivität hochladen" auswählen');
+};
+
+/* ---------- Builder ---------- */
+let bRows = [];
+function renderRows(){
+  const box = $('#bRows'); box.innerHTML = '';
+  bRows.forEach((r,i) => {
+    const el = document.createElement('div'); el.className = 'seg';
+    el.innerHTML = '<input value="'+r.n+'"><input type="number" step="0.5" min="0.5" value="'+r.m+'"><input type="number" min="20" max="200" value="'+r.a+'"><input type="number" min="20" max="200" value="'+r.b+'"><button class="d">✕</button>';
+    const [n,m,a,b,x] = el.children;
+    n.oninput = () => { r.n = n.value; info(); }; m.oninput = () => { r.m = +m.value || 1; info(); };
+    a.oninput = () => { r.a = +a.value || 50; info(); }; b.oninput = () => { r.b = +b.value || 50; info(); };
+    x.onclick = () => { bRows.splice(i,1); renderRows(); };
+    box.appendChild(el);
+  });
+  info();
+}
+function info(){ const tot = bRows.reduce((a,r)=>a+r.m,0); $('#bInfo').textContent = 'Gesamtdauer: ' + Math.round(tot) + ' min · ' + bRows.length + ' Segmente'; }
+$('#bAdd').onclick = () => { bRows.push({n:'Segment', m:5, a:70, b:70}); renderRows(); };
+$('#bRep').onclick = () => { bRows.push(...bRows.slice(-2).map(r => ({...r}))); renderRows(); };
+$('#bLoad').onclick = () => { const k = $('#woSel').value; bRows = JSON.parse(JSON.stringify(allWorkouts()[k])); $('#bName').value = custom[k] ? k : k + ' (Kopie)'; renderRows(); };
+$('#bSave').onclick = () => {
+  const n = $('#bName').value.trim(); if (!n || !bRows.length) return log('Name und mindestens ein Segment nötig');
+  custom[n] = JSON.parse(JSON.stringify(bRows)); localStorage.setItem('customWorkouts', JSON.stringify(custom)); fillWoSel(n); log('Gespeichert: ' + n);
+};
+$('#bDel').onclick = () => { const n = $('#bName').value.trim(); if (custom[n]){ delete custom[n]; localStorage.setItem('customWorkouts', JSON.stringify(custom)); fillWoSel(); log('Gelöscht: ' + n); } };
+bRows = [{n:'Warm-up',m:5,a:45,b:65},{n:'Intervall',m:4,a:100,b:100},{n:'Pause',m:3,a:50,b:50}]; renderRows();
+
+drawWorkout(); drawRoute();
+window.addEventListener('resize', () => { drawWorkout(); drawRoute(); });
+if (navigator.wakeLock) document.addEventListener('click', () => navigator.wakeLock.request('screen').catch(()=>{}), {once:true});
+</script>
+</body>
+</html>
