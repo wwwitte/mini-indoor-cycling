@@ -44,16 +44,9 @@ canvas{width:100%;display:block;background:#10161d;border-radius:8px}
     <button id="btnDisc" class="d hide">Trennen</button>
   </div>
   <div class="warn" id="support"></div>
+  <div class="status" id="awake" style="margin-top:4px"></div>
 </div>
 
-<div class="card">
-  <div class="metrics">
-    <div class="m"><b id="mP">–</b><span>Watt</span></div>
-    <div class="m"><b id="mC">–</b><span>U/min</span></div>
-    <div class="m"><b id="mS">–</b><span>km/h</span></div>
-    <div class="m"><b id="mH">–</b><span>Puls</span></div>
-  </div>
-</div>
 
 <div class="card">
   <div class="row">
@@ -70,20 +63,21 @@ canvas{width:100%;display:block;background:#10161d;border-radius:8px}
     <button id="adjM">−5 %</button><span id="adjV" class="big">0 %</span><button id="adjP">+5 %</button>
   </div>
   <div class="lbl" style="margin-top:6px">Stufe skaliert Watt-Ziele (Workout) bzw. Steigungen (Strecke). Live-Regler greift sofort.</div>
-  <div class="row" style="margin-top:10px">
-    <label>Geschwindigkeit
-      <select id="spdMode"><option value="calc">berechnet</option><option value="trainer">vom Trainer</option></select></label>
-    <label>Gewicht <input type="number" id="spdMass" min="40" max="200"> kg</label>
-    <label>Position
-      <select id="spdCda"><option value="0.30">Unterlenker</option><option value="0.36">Bremsgriffe</option><option value="0.42">Aufrecht</option></select></label>
-  </div>
-  <div class="lbl" style="margin-top:6px">„berechnet": aus Watt, Gewicht (Fahrer + Rad), Position und Steigung. Gewicht und Position wirken nur auf die angezeigte Geschwindigkeit/Distanz.</div>
 </div>
 
 <div class="tabs">
   <button data-tab="wo" class="on">Workout</button>
   <button data-tab="route">Strecke</button>
   <button data-tab="build">Builder</button>
+</div>
+
+<div class="card" id="metricsCard" style="margin-bottom:8px">
+  <div class="metrics">
+    <div class="m"><b id="mP">–</b><span>Watt</span></div>
+    <div class="m"><b id="mC">–</b><span>U/min</span></div>
+    <div class="m"><b id="mS">–</b><span>km/h</span></div>
+    <div class="m"><b id="mH">–</b><span>Puls</span></div>
+  </div>
 </div>
 
 <div id="tab-wo" class="card">
@@ -143,6 +137,18 @@ canvas{width:100%;display:block;background:#10161d;border-radius:8px}
   </div>
 </div>
 
+<details class="card" id="settings">
+  <summary style="cursor:pointer">⚙ Einstellungen: Geschwindigkeit &amp; Gewicht</summary>
+  <div class="row" style="margin-top:10px">
+    <label>Geschwindigkeit
+      <select id="spdMode"><option value="calc">berechnet</option><option value="trainer">vom Trainer</option></select></label>
+    <label>Gewicht <input type="number" id="spdMass" min="40" max="200"> kg</label>
+    <label>Position
+      <select id="spdCda"><option value="0.30">Unterlenker</option><option value="0.36">Bremsgriffe</option><option value="0.42">Aufrecht</option></select></label>
+  </div>
+  <div class="lbl" style="margin-top:6px">„berechnet": aus Watt, Gewicht (Fahrer + Rad), Position und Steigung. Gewicht und Position wirken nur auf die angezeigte Geschwindigkeit/Distanz.</div>
+</details>
+
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -158,22 +164,22 @@ const BUILTIN = {
   // ---- 30 min ----
   '30 min · Einsteiger locker': [W('Warm-up',5,40,60),W('Locker',10,60),W('Etwas fester',5,75),W('Locker',5,60),W('Cool-down',5,55,40)],
   '30 min · Regeneration': [W('Einrollen',5,40,55),W('Z1',20,55),W('Ausrollen',5,55,40)],
-  '30 min · Schwelle 3×5': [W('Warm-up',5,45,70),...rep(3,i=>[W('Schwelle '+i,5,92),W('Pause',2,55)]).flat(),W('Cool-down',4,55,40)],
-  '30 min · 30/30 Kurzintervalle': [W('Warm-up',6,45,75),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]).flat(),W('Pause',3,55),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]).flat(),W('Cool-down',5,55,40)],
+  '30 min · Schwelle 3×5': [W('Warm-up',5,45,70),...rep(3,i=>[W('Schwelle '+i,5,92),W('Pause',2,55)]),W('Cool-down',4,55,40)],
+  '30 min · 30/30 Kurzintervalle': [W('Warm-up',6,45,75),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]),W('Pause',3,55),...rep(8,i=>[W('Hart',0.5,130),W('Locker',0.5,45)]),W('Cool-down',5,55,40)],
   '30 min · Pyramide': [W('Warm-up',8,45,70),W('1',1,105),W('P',1,55),W('2',2,105),W('P',2,55),W('3',3,105),W('P',3,55),W('2',2,105),W('P',2,55),W('1',1,105),W('Cool-down',5,55,40)],
   '30 min · Ramp-Test (FTP schätzen)': [W('Warm-up',5,45,50),W('Rampe',20,50,150),W('Cool-down',5,50,35)],
   // ---- 45 min ----
   '45 min · Sweet Spot 2×15': [W('Warm-up',8,45,70),W('SS 1',15,90),W('Pause',4,55),W('SS 2',15,90),W('Cool-down',3,55,40)],
-  '45 min · VO2max 4×4': [W('Warm-up',10,45,75),...rep(4,i=>[W('VO2 '+i,4,115),W('Pause',3,50)]).flat(),W('Cool-down',7,55,40)],
-  '45 min · VO2max 5×3': [W('Warm-up',10,45,75),...rep(5,i=>[W('VO2 '+i,3,118),W('Pause',3,50)]).flat(),W('Cool-down',5,55,40)],
-  '45 min · Over-Under': [W('Warm-up',8,45,70),...rep(2,i=>[W('Under',4,88),W('Over',2,104),W('Under',4,88),W('Over',2,104),W('Pause',i===1?5:0.0001,55)]).flat().filter(x=>x.m>0.01),W('Cool-down',8,55,40)],
-  '45 min · Pyramide lang': [W('Warm-up',8,45,70),...[2,3,4,3,2].flatMap((m,i,arr)=>i<arr.length-1?[W('Hart '+m,m,100),W('Pause',4,55)]:[W('Hart '+m,m,100)]),W('Cool-down',7,55,40)].flat(),
+  '45 min · VO2max 4×4': [W('Warm-up',10,45,75),...rep(4,i=>[W('VO2 '+i,4,115),W('Pause',3,50)]),W('Cool-down',7,55,40)],
+  '45 min · VO2max 5×3': [W('Warm-up',10,45,75),...rep(5,i=>[W('VO2 '+i,3,118),W('Pause',3,50)]),W('Cool-down',5,55,40)],
+  '45 min · Over-Under': [W('Warm-up',8,45,70),W('Under',4,88),W('Over',2,104),W('Under',4,88),W('Over',2,104),W('Pause',5,55),W('Under',4,88),W('Over',2,104),W('Under',4,88),W('Over',2,104),W('Cool-down',8,55,40)],
+  '45 min · Pyramide lang': [W('Warm-up',8,45,70),...[2,3,4,3,2].flatMap((m,i,arr)=>i<arr.length-1?[W('Hart '+m,m,100),W('Pause',4,55)]:[W('Hart '+m,m,100)]),W('Cool-down',7,55,40)],
   // ---- 60 min ----
   '60 min · Grundlage Z2': [W('Warm-up',8,45,65),W('Z2',44,65,70),W('Cool-down',8,60,40)],
-  '60 min · Sweet Spot 3×10': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,10,90),W('Pause',5,55)]).flat(),W('Cool-down',5,55,40)],
+  '60 min · Sweet Spot 3×10': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,10,90),W('Pause',5,55)]),W('Cool-down',5,55,40)],
   '60 min · Tempo 2×20': [W('Warm-up',10,45,70),W('Tempo 1',20,80),W('Pause',5,55),W('Tempo 2',20,80),W('Cool-down',5,55,40)],
-  '60 min · Schwelle 4×8': [W('Warm-up',10,45,75),...rep(4,i=>[W('Schwelle '+i,8,98),W('Pause',3,55)]).flat(),W('Cool-down',6,55,40)],
-  '60 min · Intervall-Mix': [W('Warm-up',10,45,75),...rep(4,i=>[W('Hart '+i,3,110),W('Pause',3,55)]).flat(),W('Steady',10,65),...rep(5,i=>[W('Sprint',1,130),W('Pause',1,50)]).flat(),W('Cool-down',6,55,40)],
+  '60 min · Schwelle 4×8': [W('Warm-up',10,45,75),...rep(4,i=>[W('Schwelle '+i,8,98),W('Pause',3,55)]),W('Cool-down',6,55,40)],
+  '60 min · Intervall-Mix': [W('Warm-up',10,45,75),...rep(4,i=>[W('Hart '+i,3,110),W('Pause',3,55)]),W('Steady',10,65),...rep(5,i=>[W('Sprint',1,130),W('Pause',1,50)]),W('Cool-down',6,55,40)],
   // ---- 60 min · Nachbauten (an IF/TSS typischer Trainingsplan-Workouts angelehnt) ----
   '60 min · Tempo High Cadence': [W('Warm-up',10,45,60),W('Tempo 100 rpm',10,64),W('Easy',5,60),W('Tempo 100 rpm',10,64),W('Easy',5,60),W('Tempo 100 rpm',10,64),W('Easy',5,60),W('Cool-down',5,55,40)],
   '60 min · Tempo Alternating Cadence': [W('Warm-up',8,45,70),W('Tempo 100 rpm',6,79),W('Tempo 70 rpm',6,86),W('Tempo 100 rpm',6,79),W('Tempo 70 rpm',6,86),W('Tempo 100 rpm',6,79),W('Tempo 70 rpm',6,86),W('Tempo 100 rpm',6,79),W('Tempo 70 rpm',6,86),W('Cool-down',4,60,40)],
@@ -189,14 +195,14 @@ const BUILTIN = {
   '60 min · Rolling Road Mix': [W('Warm-up',8,45,70),W('Rolling',6,76),W('Push',3,93),W('Spike',0.25,160),W('Easy',2.75,60),W('Rolling',6,76),W('Push',3,93),W('Spike',0.25,160),W('Easy',2.75,60),W('Rolling',6,76),W('Push',3,93),W('Spike',0.25,160),W('Easy',2.75,60),W('Tempo',10,81),W('Cool-down',6,55,40)],
   // ---- 75 min ----
   '75 min · Ausdauer Z2 locker': [W('Warm-up',10,45,65),W('Z2',55,65),W('Cool-down',10,60,40)],
-  '75 min · Grundlage + Tempo-Blöcke': [W('Warm-up',10,45,65),W('Z2',25,68),...rep(3,i=>[W('Tempo '+i,6,85),W('Locker',4,60)]).flat(),W('Cool-down',10,60,40)],
-  '75 min · Sweet Spot 3×15': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,15,90),W('Pause',5,55)]).flat(),W('Cool-down',5,55,40)],
-  '75 min · VO2 6×3 + Schwelle': [W('Warm-up',12,45,75),...rep(6,i=>[W('VO2 '+i,3,115),W('Pause',3,50)]).flat(),W('Pause',5,55),W('Schwelle',12,95),W('Cool-down',10,55,40)],
+  '75 min · Grundlage + Tempo-Blöcke': [W('Warm-up',10,45,65),W('Z2',25,68),...rep(3,i=>[W('Tempo '+i,6,85),W('Locker',4,60)]),W('Cool-down',10,60,40)],
+  '75 min · Sweet Spot 3×15': [W('Warm-up',10,45,70),...rep(3,i=>[W('SS '+i,15,90),W('Pause',5,55)]),W('Cool-down',5,55,40)],
+  '75 min · VO2 6×3 + Schwelle': [W('Warm-up',12,45,75),...rep(6,i=>[W('VO2 '+i,3,115),W('Pause',3,50)]),W('Pause',5,55),W('Schwelle',12,95),W('Cool-down',10,55,40)],
   // ---- 90 min ----
   '90 min · Grundlage Z2 lang': [W('Warm-up',10,45,65),W('Z2',70,65,68),W('Cool-down',10,60,40)],
   '90 min · Sweet Spot 3×20': [W('Warm-up',12,45,70),W('SS 1',20,90),W('Pause',5,55),W('SS 2',20,90),W('Pause',5,55),W('SS 3',20,90),W('Cool-down',8,55,40)],
-  '90 min · Tempo & Schwelle': [W('Warm-up',12,45,75),W('Tempo',35,80),W('Pause',5,55),...rep(4,i=>[W('Schwelle '+i,5,100),W('Pause',3,55)]).flat(),W('Cool-down',6,55,40)],
-  '90 min · Intervall-Mix lang': [W('Warm-up',12,45,75),...rep(4,i=>[W('VO2 '+i,4,112),W('Pause',4,50)]).flat(),W('Steady',8,65),...[2,3,4,3,2].flatMap((m,i)=>[W('Hart '+m,m,100),...(i<4?[W('Pause',3,55)]:[])]),W('Locker',6,65),W('Cool-down',6,55,40)]
+  '90 min · Tempo & Schwelle': [W('Warm-up',12,45,75),W('Tempo',35,80),W('Pause',5,55),...rep(4,i=>[W('Schwelle '+i,5,100),W('Pause',3,55)]),W('Cool-down',6,55,40)],
+  '90 min · Intervall-Mix lang': [W('Warm-up',12,45,75),...rep(4,i=>[W('VO2 '+i,4,112),W('Pause',4,50)]),W('Steady',8,65),...[2,3,4,3,2].flatMap((m,i)=>[W('Hart '+m,m,100),...(i<4?[W('Pause',3,55)]:[])]),W('Locker',6,65),W('Cool-down',6,55,40)]
 };
 let custom = JSON.parse(localStorage.getItem('customWorkouts') || '{}');
 const allWorkouts = () => ({...BUILTIN, ...custom});
@@ -226,7 +232,7 @@ for (const k of Object.keys(ROUTES)){ const o = document.createElement('option')
 
 /* ---------- Trainer-Schicht ---------- */
 const spd = {
-  mode: localStorage.getItem('spdMode') || 'calc', mass: +localStorage.getItem('spdMass') || 85, cda: +localStorage.getItem('spdCda') || 0.36,
+  mode: localStorage.getItem('spdMode') || 'calc', mass: +localStorage.getItem('spdMass') || 93, cda: +localStorage.getItem('spdCda') || 0.36,
   crr: 0.004, grade: 0, v: 0, t: 0
 };
 function solveSpeed(P, grade, m, cda, crr){ // Leistung (W) -> Geschwindigkeit (m/s)
@@ -331,14 +337,24 @@ $('#btnConnect').onclick = () => navigator.bluetooth ? doConnect(new FtmsTrainer
 $('#btnDemo').onclick = () => doConnect(new SimTrainer());
 $('#btnDisc').onclick = () => { trainer && trainer.disconnect(); };
 let hrDev = null, hrStrap = false, hrTries = 0;
-function hrState(on, txt){ hrStrap = on; $('#btnHr').textContent = txt; $('#btnHr').classList.toggle('on', on); if (!on) hub.push({hr:null}); }
+const hrRaw = []; let hrIgnoreUntil = 0;
+function hrClean(bpm, contact){ // contact: 2 = Sensor meldet „kein Hautkontakt"
+  if (Date.now() < hrIgnoreUntil || contact === 2 || bpm < 35 || bpm > 220){ hrRaw.length = 0; return null; }
+  hrRaw.push(bpm); if (hrRaw.length > 5) hrRaw.shift();
+  if (hrRaw.length < 5) return null; // erst nach 5 plausiblen Werten anzeigen
+  const srt = [...hrRaw].sort((a, b) => a - b);
+  if (srt[4] - srt[0] > 25) return null; // Werte springen noch -> Sensor hat sich nicht eingependelt
+  return srt[2]; // Median der letzten 5 Werte filtert Ausreißer
+}
+function hrState(on, txt){ hrStrap = on; $('#btnHr').textContent = txt; $('#btnHr').classList.toggle('on', on); if (!on){ hrRaw.length = 0; hub.push({hr:null}); } }
 async function hrAttach(){
   const srv = await hrDev.gatt.connect(); const svc = await srv.getPrimaryService(0x180D);
   const ch = await svc.getCharacteristic(0x2A37);
   ch.addEventListener('characteristicvaluechanged', e => {
-    const v = e.target.value; const bpm = (v.getUint8(0) & 1) ? v.getUint16(1, true) : v.getUint8(1);
-    hub.push({hr: bpm > 0 ? bpm : null});
+    const v = e.target.value, fl = v.getUint8(0), bpm = (fl & 1) ? v.getUint16(1, true) : v.getUint8(1);
+    hub.push({hr: hrClean(bpm, (fl >> 1) & 3)});
   });
+  hrRaw.length = 0; hrIgnoreUntil = Date.now() + 5000; // erste Sekunden nach dem Verbinden verwerfen
   await ch.startNotifications(); hrTries = 0; hrState(true, '♥ ' + (hrDev.name || 'Gurt') + ' ●'); log('Herzfrequenz verbunden: ' + (hrDev.name || ''));
 }
 async function hrReconnect(){
@@ -374,7 +390,7 @@ const setAdj = v => { st.adj = Math.max(-50, Math.min(50, v)); $('#adjV').textCo
 $('#adjM').onclick = () => setAdj(st.adj - 5); $('#adjP').onclick = () => setAdj(st.adj + 5);
 $('#spdMode').value = spd.mode; $('#spdMass').value = spd.mass; $('#spdCda').value = String(spd.cda);
 $('#spdMode').onchange = e => { spd.mode = e.target.value; localStorage.setItem('spdMode', spd.mode); };
-$('#spdMass').onchange = e => { spd.mass = Math.min(200, Math.max(40, +e.target.value || 85)); e.target.value = spd.mass; localStorage.setItem('spdMass', spd.mass); };
+$('#spdMass').onchange = e => { spd.mass = Math.min(200, Math.max(40, +e.target.value || 93)); e.target.value = spd.mass; localStorage.setItem('spdMass', spd.mass); };
 $('#spdCda').onchange = e => { spd.cda = +e.target.value; localStorage.setItem('spdCda', spd.cda); };
 const wFactor = () => LEVEL_WATT[st.level-1] * (1 + st.adj/100);
 const gFactor = () => LEVEL_GRADE[st.level-1] * (1 + st.adj/100);
@@ -383,6 +399,7 @@ const gFactor = () => LEVEL_GRADE[st.level-1] * (1 + st.adj/100);
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   for (const t of ['wo','route','build']) $('#tab-'+t).classList.toggle('hide', t !== b.dataset.tab);
+  $('#metricsCard').classList.toggle('hide', b.dataset.tab === 'build');
   if (b.dataset.tab === 'wo') drawWorkout(); if (b.dataset.tab === 'route') drawRoute();
 });
 
@@ -467,7 +484,7 @@ $('#woStart').onclick = async () => {
   if (rt.run) return;
   wo.segs = flatten(allWorkouts()[$('#woSel').value]); wo.total = wo.segs.reduce((a,s)=>a+s.sec,0);
   wo.t = 0; wo.last = Date.now(); wo.run = true; wo.paused = false; wo.sent = -1; wo.powers = []; rec.length = 0; recStart = Date.now(); recording = true; $('#csv').disabled = false; $('#fit').disabled = false;
-  await trainer.start(); woUi(true); $('#woPause').textContent = 'Pause';
+  await trainer.start(); woUi(true); $('#woPause').textContent = 'Pause'; $('#metricsCard').scrollIntoView({behavior:'smooth', block:'start'});
 };
 $('#woPause').onclick = () => { wo.paused = !wo.paused; wo.last = Date.now(); $('#woPause').textContent = wo.paused ? 'Weiter' : 'Pause'; };
 $('#woSkip').onclick = () => { const x = targetAt(wo.t); if (x) wo.t = x.start + x.s.sec; };
@@ -501,7 +518,7 @@ $('#rtStart').onclick = async () => {
   if (wo.run) return;
   rt.prof = buildProfile(ROUTES[$('#rtSel').value]); rt.dist = 0; rt.t = 0; rt.last = Date.now(); rt.run = true; rt.paused = false; rt.sentG = null;
   rec.length = 0; recStart = Date.now(); recording = true; $('#csv').disabled = false; $('#fit').disabled = false;
-  await trainer.start(); rtUi(true); $('#rtPause').textContent = 'Pause';
+  await trainer.start(); rtUi(true); $('#rtPause').textContent = 'Pause'; $('#metricsCard').scrollIntoView({behavior:'smooth', block:'start'});
 };
 $('#rtPause').onclick = () => { rt.paused = !rt.paused; rt.last = Date.now(); $('#rtPause').textContent = rt.paused ? 'Weiter' : 'Pause'; };
 $('#rtStop').onclick = () => endRoute(false);
@@ -662,7 +679,45 @@ bRows = [{n:'Warm-up',m:5,a:45,b:65},{n:'Intervall',m:4,a:100,b:100},{n:'Pause',
 
 drawWorkout(); drawRoute();
 window.addEventListener('resize', () => { drawWorkout(); drawRoute(); });
-if (navigator.wakeLock) document.addEventListener('click', () => navigator.wakeLock.request('screen').catch(()=>{}), {once:true});
+/* ---------- Bildschirm anlassen ---------- */
+// 1. Screen Wake Lock (Chrome). Wird bei Hintergrund-Wechsel vom Browser freigegeben -> bei Rückkehr neu anfordern.
+// 2. Ersatzweg: unsichtbares, stummes Endlos-Video (hält den Bildschirm ebenfalls wach).
+let wlSentinel = null, wlVideo = null;
+const NOSLEEP_VIDEO = {
+  mp4: 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMwbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlp0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHSbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT1zdGJsAAAAvXN0c2QAAAAAAAAAAQAAAK1hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAM2F2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwAIPEiWWAEABGjvvLD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAC9AAAAvQAAAAGHN0dHMAAAAAAAAAAQAAAAIAAEAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAALlAAAADwAAABRzdGNvAAAAAAAAAAEAAANgAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAvxtZGF0AAACtwYF//+z3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTEgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDMgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MyBiX3B5cmFtaWQ9MiBiX2FkYXB0PTEgYl9iaWFzPTAgZGlyZWN0PTEgd2VpZ2h0Yj0xIG9wZW5fZ29wPTAgd2VpZ2h0cD0xIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9MTAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAJmWIhAAZ/+x/wlV/0QKRHm1/33zQ618qe7He9hl8Hrk79B1gITXtAAAAC0GaIRiDH/7WpZtA',
+  webm: 'data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIHEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHx7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECfQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYjKZJ5RoGWE45yBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgibCBQLqBQJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYjKZJ5RoGWE42fIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDIuMDAwMDAwMDAwAB9DtnXN54EAo6qBAACA8AIAnQEqQABAAABHCIWFiJmEiAICAAZwPEJgCrIg9zAA/v+rUICjnIED6AAxAgAFEKwAGAAZ1/QMAAEsBgCmAP72uQAcU7trkbuPs4EAt4r3gQHxggGf8IED'
+};
+function awakeStatus(txt, ok){ const el = $('#awake'); if (el){ el.textContent = txt; el.style.color = ok ? 'var(--ok)' : 'var(--wa)'; } }
+function startVideoFallback(){
+  try {
+    if (!wlVideo){
+      wlVideo = document.createElement('video');
+      wlVideo.setAttribute('playsinline', ''); wlVideo.setAttribute('muted', ''); wlVideo.muted = true; wlVideo.loop = true;
+      wlVideo.style.cssText = 'position:fixed;left:-10px;top:-10px;width:2px;height:2px;opacity:0.01;pointer-events:none';
+      const src = wlVideo.canPlayType('video/webm') ? NOSLEEP_VIDEO.webm : NOSLEEP_VIDEO.mp4;
+      wlVideo.src = src; document.body.appendChild(wlVideo);
+    }
+    const p = wlVideo.play(); if (p && p.catch) p.catch(() => awakeStatus('☀ Tippe einmal auf den Bildschirm, damit er anbleibt', false));
+    return !wlVideo.paused;
+  } catch(e){ return false; }
+}
+async function keepAwake(){
+  let ok = !!wlSentinel;
+  if (!ok && 'wakeLock' in navigator && document.visibilityState === 'visible'){
+    try {
+      wlSentinel = await navigator.wakeLock.request('screen');
+      wlSentinel.addEventListener('release', () => { wlSentinel = null; awakeStatus('☀ Bildschirm-Sperre verloren – wird erneuert …', false); if (document.visibilityState === 'visible') keepAwake(); });
+      ok = true;
+    } catch(e){ wlSentinel = null; }
+  }
+  if (ok){ awakeStatus('☀ Bildschirm bleibt an', true); if (wlVideo) wlVideo.pause(); return; }
+  if (startVideoFallback()) awakeStatus('☀ Bildschirm bleibt an (Ersatzmodus)', true);
+  else awakeStatus('☀ Tippe einmal auf den Bildschirm, damit er anbleibt', false);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (!wlSentinel && !(wlVideo && !wlVideo.paused)) keepAwake(); }, {passive: true}));
+window.addEventListener('pageshow', keepAwake);
+keepAwake();
 </script>
 </body>
 </html>
